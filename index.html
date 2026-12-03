@@ -1,0 +1,105 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>batik-svg · free seamless Indonesian batik patterns</title>
+<meta name="description" content="8 free seamless batik SVG patterns. Pick a motif, change colours, copy the CSS.">
+<style>
+:root{color-scheme:light}
+*{box-sizing:border-box;margin:0}
+body{font-family:system-ui,sans-serif;background:#F6EEE0;color:#2E1A10;line-height:1.5}
+main{max-width:1000px;margin:auto;padding:32px 20px 60px}
+h1{font-size:clamp(2rem,6vw,3rem);line-height:1.1}
+#stage{height:min(52vh,440px);border-radius:20px;margin:24px 0;border:1px solid #0002}
+#list{display:grid;grid-template-columns:repeat(auto-fill,minmax(110px,1fr));gap:12px}
+#list button{border:3px solid transparent;border-radius:14px;padding:0;overflow:hidden;background:#fff;cursor:pointer;font:600 .85rem system-ui;color:inherit}
+#list button[aria-pressed=true]{border-color:#7A4426}
+#list span{display:block;height:90px}
+#list b{display:block;padding:6px}
+.row{display:flex;flex-wrap:wrap;gap:16px;align-items:center;margin:20px 0}
+label{display:flex;gap:6px;align-items:center;font-size:.9rem}
+input[type=color]{width:42px;height:32px;border:0;background:none;padding:0}
+.btn{background:#7A4426;color:#fff;border:0;border-radius:99px;padding:10px 20px;font:700 .95rem system-ui;cursor:pointer;text-decoration:none}
+pre{background:#2E1A10;color:#F6EEE0;padding:14px;border-radius:12px;white-space:pre-wrap;word-break:break-all;max-height:130px;overflow:auto;font-size:.75rem}
+a{color:#7A4426}
+footer{margin-top:32px;font-size:.9rem}
+</style>
+</head>
+<body>
+<main>
+<h1>batik-svg</h1>
+<p>Free seamless Indonesian batik patterns. Pick a motif, change the colours, copy the CSS.</p>
+<div id="stage" role="img" aria-label="Pattern preview"></div>
+<p id="info" aria-live="polite"></p>
+<div class="row" id="colors"></div>
+<div class="row">
+  <label>Tile size <input type="range" id="size" min="80" max="480" value="240"></label>
+  <button class="btn" id="copy" type="button">Copy CSS</button>
+  <a class="btn" id="dl">Download SVG</a>
+  <button class="btn" id="reset" type="button">Reset colours</button>
+</div>
+<pre id="css"></pre>
+<div id="list"></div>
+<footer>
+<p>Patterns: CC BY 4.0. Code: MIT. <a href="https://github.com/andriarezki/batik-svg">GitHub</a> ⭐</p>
+<p>Want 10 motifs in 4 colourways with 3000px PNG and swatches? <a href="https://rezkidevops.gumroad.com/l/batik-patterns">Nusantara Batik Patterns (full pack)</a></p>
+</footer>
+</main>
+<script>
+const $ = id => document.getElementById(id);
+const BASE = {Background:'#F1E2C6', Ink:'#2E1A10', Main:'#7A4426', Accent:'#C08A4A', Soft:'#E3C99C'};
+let col = {...BASE}, cur, items = [], url;
+const lc = s => s.toLowerCase();
+const rgb = h => [1,3,5].map(i => parseInt(h.slice(i,i+2),16));
+const hex = a => '#' + a.map(v => Math.round(v).toString(16).padStart(2,'0')).join('');
+const mix = (a,b,t) => { const y = rgb(b); return hex(rgb(a).map((v,i) => v + (y[i]-v)*t)); };
+function paint(src) {
+  const map = {};
+  for (const k in BASE) map[lc(BASE[k])] = col[k];
+  // Mega Mendung shades are blends of Ink and Soft
+  for (let k = 0; k < 6; k++) { const t = k/5*0.9; map[mix(BASE.Ink, BASE.Soft, t)] = mix(col.Ink, col.Soft, t); }
+  return src.replace(/#[0-9a-f]{6}/gi, h => map[lc(h)] || h);
+}
+const dataUrl = s => `url("data:image/svg+xml,${encodeURIComponent(s.trim())}")`;
+function render() {
+  const s = paint(cur.src), size = $('size').value;
+  $('stage').style.background = `${dataUrl(s)} 0 0/${size}px`;
+  $('info').textContent = `${cur.name} · ${cur.origin}`;
+  $('css').textContent = `background: ${dataUrl(s)} 0 0 / ${size}px;`;
+  URL.revokeObjectURL(url);
+  url = URL.createObjectURL(new Blob([s], {type:'image/svg+xml'}));
+  $('dl').href = url; $('dl').download = cur.file + '.svg';
+  for (const it of items) {
+    it.btn.setAttribute('aria-pressed', it === cur);
+    it.thumb.style.background = `${dataUrl(paint(it.src))} 0 0/120px`;
+  }
+}
+for (const k in BASE) {
+  const l = document.createElement('label'), i = document.createElement('input');
+  i.type = 'color'; i.value = lc(BASE[k]); i.dataset.k = k;
+  i.onchange = () => { col[k] = i.value; render(); };
+  l.append(i, k); $('colors').append(l);
+}
+$('size').oninput = render;
+$('reset').onclick = () => { col = {...BASE}; document.querySelectorAll('[data-k]').forEach(i => i.value = lc(BASE[i.dataset.k])); render(); };
+$('copy').onclick = async () => {
+  try { await navigator.clipboard.writeText($('css').textContent); $('copy').textContent = 'Copied ✓'; }
+  catch { getSelection().selectAllChildren($('css')); $('copy').textContent = 'Press Ctrl+C'; }
+  setTimeout(() => $('copy').textContent = 'Copy CSS', 1500);
+};
+(async () => {
+  const meta = await (await fetch('patterns.json')).json();
+  items = await Promise.all(meta.map(async m => ({...m, src: await (await fetch(`svg/${m.file}.svg`)).text()})));
+  for (const it of items) {
+    it.btn = document.createElement('button'); it.btn.type = 'button';
+    it.thumb = document.createElement('span');
+    const b = document.createElement('b'); b.textContent = it.name;
+    it.btn.append(it.thumb, b); it.btn.onclick = () => { cur = it; render(); };
+    $('list').append(it.btn);
+  }
+  cur = items[0]; render();
+})();
+</script>
+</body>
+</html>
